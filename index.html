@@ -99,6 +99,11 @@
     const messageBox = document.getElementById('message');
     let activeSubmission = false;
     let submissionTimeout = null;
+    const selectedPhotos = {
+      freezer: [],
+      chiller: [],
+      undercounter: []
+    };
 
     function renderForms() {
       formContainer.innerHTML = CATEGORY_CONFIG.map(item => `
@@ -117,9 +122,21 @@
             ` : ''}
             <label for="${item.key}_utilization">Utilisasi (%)</label>
             <input id="${item.key}_utilization" type="number" min="0" max="100" step="1" placeholder="Contoh: 85">
-            <label for="${item.key}_photos">Upload Foto</label>
-            <input id="${item.key}_photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onchange="previewPhotos('${item.key}')">
-            <div class="hint">Maksimal 5 foto per kategori. Format JPG, PNG, atau WEBP.</div>
+            <label>Ambil Foto Langsung dari Kamera</label>
+            <input id="${item.key}_camera"
+                   type="file"
+                   accept="image/*"
+                   capture="environment"
+                   onchange="addSelectedPhotos('${item.key}', this)">
+
+            <label for="${item.key}_gallery">Pilih Foto dari Galeri</label>
+            <input id="${item.key}_gallery"
+                   type="file"
+                   accept="image/jpeg,image/png,image/webp"
+                   multiple
+                   onchange="addSelectedPhotos('${item.key}', this)">
+
+            <div class="hint">Maksimal 5 foto gabungan dari kamera dan galeri. Kamera belakang akan diprioritaskan pada perangkat yang mendukung.</div>
             <div id="${item.key}_preview" class="photo-preview"></div>
           </div>
         </section>
@@ -131,20 +148,35 @@
       document.getElementById(key + '_details').classList.toggle('hidden', status !== 'ADA');
     }
 
-    function previewPhotos(key) {
-      const input = document.getElementById(key + '_photos');
-      const preview = document.getElementById(key + '_preview');
-      const files = Array.from(input.files);
-      preview.innerHTML = '';
+    function addSelectedPhotos(key, input) {
+      const incoming = Array.from(input.files || []);
+      const current = selectedPhotos[key];
 
-      if (files.length > 5) {
-        showMessage('Maksimal 5 foto untuk setiap kategori.', 'error');
+      for (const file of incoming) {
+        if (!file.type.startsWith('image/')) {
+          showMessage('File yang dipilih harus berupa gambar.', 'error');
+          input.value = '';
+          return;
+        }
+      }
+
+      if (current.length + incoming.length > 5) {
+        showMessage('Maksimal 5 foto gabungan dari kamera dan galeri untuk setiap kategori.', 'error');
         input.value = '';
         return;
       }
 
-      files.forEach(file => {
-        if (!file.type.startsWith('image/')) return;
+      selectedPhotos[key] = current.concat(incoming);
+      input.value = '';
+      renderPhotoPreview(key);
+      hideMessage();
+    }
+
+    function renderPhotoPreview(key) {
+      const preview = document.getElementById(key + '_preview');
+      preview.innerHTML = '';
+
+      selectedPhotos[key].forEach(file => {
         const img = document.createElement('img');
         const objectUrl = URL.createObjectURL(file);
         img.src = objectUrl;
@@ -204,7 +236,7 @@
         result.count = count;
       }
 
-      const files = Array.from(document.getElementById(key + '_photos').files);
+      const files = selectedPhotos[key];
       if (files.length > 5) throw new Error('Maksimal 5 foto untuk ' + item.title + '.');
 
       for (const file of files) {
@@ -304,4 +336,3 @@
   </script>
 </body>
 </html>
-
