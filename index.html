@@ -1,1 +1,307 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>STORE REVIEW - STORAGE</title>
+  <style>
+    :root {
+      --navy:#172b4d; --blue:#1769aa; --bg:#f2f5f9;
+      --text:#202938; --muted:#697586; --border:#d8dee8;
+      --green:#176b3a; --red:#a32121;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; padding:20px; font-family:Arial,Helvetica,sans-serif;
+      background:var(--bg); color:var(--text);
+    }
+    .container { max-width:760px; margin:0 auto; }
+    .header {
+      padding:25px; margin-bottom:18px; border-radius:15px; color:#fff;
+      background:linear-gradient(135deg,#172b4d,#244c78);
+      box-shadow:0 5px 18px rgba(23,43,77,.14);
+    }
+    .header h1 { margin:0 0 8px; font-size:23px; }
+    .header p { margin:0; color:#dce6f4; font-size:14px; line-height:1.5; }
+    .card {
+      background:#fff; padding:20px; border-radius:13px; margin-bottom:15px;
+      border:1px solid #e7ebf1; box-shadow:0 3px 12px rgba(20,35,60,.045);
+    }
+    .section-title,.category-title {
+      margin:0 0 14px; color:var(--navy); font-size:16px; font-weight:800;
+    }
+    label { display:block; margin:14px 0 7px; font-size:14px; font-weight:700; }
+    select,input[type=number],input[type=file] {
+      display:block; width:100%; min-height:44px; padding:11px 12px;
+      border:1px solid var(--border); border-radius:9px;
+      background:#fff; color:var(--text); font-size:15px;
+    }
+    select:focus,input:focus { outline:2px solid rgba(23,105,170,.15); border-color:var(--blue); }
+    .hint { margin-top:6px; color:var(--muted); font-size:12px; line-height:1.5; }
+    .hidden { display:none !important; }
+    .photo-preview { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .photo-preview img { width:76px; height:76px; object-fit:cover; border-radius:8px; border:1px solid var(--border); }
+    .submit-button {
+      width:100%; min-height:50px; border:0; border-radius:10px;
+      background:var(--blue); color:#fff; font-size:15px; font-weight:800; cursor:pointer;
+    }
+    .submit-button:disabled { opacity:.6; cursor:wait; }
+    #message { display:none; margin-top:14px; padding:13px; border-radius:9px; font-size:14px; line-height:1.5; }
+    #message.success { display:block; background:#e5f6ec; color:var(--green); }
+    #message.error { display:block; background:#fdeaea; color:var(--red); }
+    .footer { padding:12px; color:var(--muted); text-align:center; font-size:11px; }
+    @media(max-width:600px) { body{padding:12px} .header{padding:20px} .card{padding:16px} .header h1{font-size:20px} }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <h1>STORE REVIEW</h1>
+      <p>STORAGE CAPACITY &amp; UTILIZATION REPORT</p>
+      <p>Isi kondisi storage store dan lampirkan foto aktual.</p>
+    </header>
+
+    <section class="card">
+      <label for="store">PILIH STORE</label>
+      <select id="store">
+        <option value="">-- Pilih Store --</option>
+        <option>SKS AEON SENTUL</option>
+        <option>SKS CIBUBUR</option>
+        <option>SS CITRA TOWER</option>
+        <option>SSS MENTENG</option>
+        <option>SKS CITY WALK SUDIRMAN</option>
+      </select>
+    </section>
+
+    <div id="categoryForms"></div>
+
+    <section class="card">
+      <button class="submit-button" id="submitButton" type="button">KIRIM LAPORAN STORAGE</button>
+      <div id="message" role="status" aria-live="polite"></div>
+    </section>
+    <div class="footer">STORE REVIEW SYSTEM</div>
+  </main>
+
+  <iframe id="responseFrame" name="responseFrame" title="Submission response" style="display:none"></iframe>
+
+  <script>
+    // URL backend Apps Script yang sudah diberikan dan diuji aktif.
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbx5HaZfaxqjQVy0B6v-GwDWhssEVAoi-jpjvQ2QXbW8XsMdfTS3sTFHdazbwfCKm-a2/exec';
+
+    const CATEGORY_CONFIG = [
+      { key:'freezer', title:'UPRIGHT FREEZER', hasCount:true },
+      { key:'chiller', title:'UPRIGHT CHILLER', hasCount:true },
+      { key:'undercounter', title:'UNDERCOUNTER CHILLER', hasCount:false }
+    ];
+
+    const formContainer = document.getElementById('categoryForms');
+    const submitButton = document.getElementById('submitButton');
+    const messageBox = document.getElementById('message');
+    let activeSubmission = false;
+    let submissionTimeout = null;
+
+    function renderForms() {
+      formContainer.innerHTML = CATEGORY_CONFIG.map(item => `
+        <section class="card">
+          <h2 class="category-title">${item.title}</h2>
+          <label for="${item.key}_status">Status Ketersediaan</label>
+          <select id="${item.key}_status" onchange="toggleDetails('${item.key}')">
+            <option value="">-- Pilih Status --</option>
+            <option value="ADA">ADA</option>
+            <option value="TIDAK ADA">TIDAK ADA</option>
+          </select>
+          <div id="${item.key}_details" class="hidden">
+            ${item.hasCount ? `
+              <label for="${item.key}_count">Jumlah Unit</label>
+              <input id="${item.key}_count" type="number" min="1" step="1" placeholder="Masukkan jumlah unit">
+            ` : ''}
+            <label for="${item.key}_utilization">Utilisasi (%)</label>
+            <input id="${item.key}_utilization" type="number" min="0" max="100" step="1" placeholder="Contoh: 85">
+            <label for="${item.key}_photos">Upload Foto</label>
+            <input id="${item.key}_photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onchange="previewPhotos('${item.key}')">
+            <div class="hint">Maksimal 5 foto per kategori. Format JPG, PNG, atau WEBP.</div>
+            <div id="${item.key}_preview" class="photo-preview"></div>
+          </div>
+        </section>
+      `).join('');
+    }
+
+    function toggleDetails(key) {
+      const status = document.getElementById(key + '_status').value;
+      document.getElementById(key + '_details').classList.toggle('hidden', status !== 'ADA');
+    }
+
+    function previewPhotos(key) {
+      const input = document.getElementById(key + '_photos');
+      const preview = document.getElementById(key + '_preview');
+      const files = Array.from(input.files);
+      preview.innerHTML = '';
+
+      if (files.length > 5) {
+        showMessage('Maksimal 5 foto untuk setiap kategori.', 'error');
+        input.value = '';
+        return;
+      }
+
+      files.forEach(file => {
+        if (!file.type.startsWith('image/')) return;
+        const img = document.createElement('img');
+        const objectUrl = URL.createObjectURL(file);
+        img.src = objectUrl;
+        img.onload = () => URL.revokeObjectURL(objectUrl);
+        preview.appendChild(img);
+      });
+    }
+
+    // Kompres foto di browser untuk mengurangi ukuran payload.
+    function compressImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca foto.'));
+        reader.onload = () => {
+          const image = new Image();
+          image.onerror = () => reject(new Error('File foto tidak dapat dibuka.'));
+          image.onload = () => {
+            const maxSide = 1600;
+            const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.width * scale));
+            canvas.height = Math.max(1, Math.round(image.height * scale));
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+            resolve({
+              name: file.name.replace(/\.[^.]+$/, '') + '.jpg',
+              mimeType: 'image/jpeg',
+              data: dataUrl.split(',')[1]
+            });
+          };
+          image.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function collectCategory(item) {
+      const key = item.key;
+      const status = document.getElementById(key + '_status').value;
+      if (!status) throw new Error('Pilih status ' + item.title + '.');
+      if (status === 'TIDAK ADA') return { status:'TIDAK ADA' };
+
+      const utilizationRaw = document.getElementById(key + '_utilization').value;
+      const utilization = Number(utilizationRaw);
+      if (utilizationRaw === '' || !Number.isFinite(utilization) || utilization < 0 || utilization > 100) {
+        throw new Error('Utilisasi ' + item.title + ' harus diisi antara 0 sampai 100%.');
+      }
+
+      const result = { status:'ADA', utilization, photos:[] };
+
+      if (item.hasCount) {
+        const countRaw = document.getElementById(key + '_count').value;
+        const count = Number(countRaw);
+        if (countRaw === '' || !Number.isInteger(count) || count < 1) {
+          throw new Error('Jumlah unit ' + item.title + ' minimal 1.');
+        }
+        result.count = count;
+      }
+
+      const files = Array.from(document.getElementById(key + '_photos').files);
+      if (files.length > 5) throw new Error('Maksimal 5 foto untuk ' + item.title + '.');
+
+      for (const file of files) {
+        if (!['image/jpeg','image/png','image/webp'].includes(file.type)) {
+          throw new Error('Format foto harus JPG, PNG, atau WEBP.');
+        }
+        result.photos.push(await compressImage(file));
+      }
+      return result;
+    }
+
+    async function submitReport() {
+      if (activeSubmission) return;
+      hideMessage();
+
+      const store = document.getElementById('store').value;
+      if (!store) {
+        showMessage('Silakan pilih store terlebih dahulu.', 'error');
+        return;
+      }
+      if (!GAS_WEB_APP_URL.endsWith('/exec')) {
+        showMessage('URL backend Apps Script belum benar.', 'error');
+        return;
+      }
+
+      activeSubmission = true;
+      submitButton.disabled = true;
+      submitButton.textContent = 'MENYIAPKAN LAPORAN...';
+
+      try {
+        const payload = { store };
+        for (const item of CATEGORY_CONFIG) {
+          payload[item.key] = await collectCategory(item);
+        }
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = GAS_WEB_APP_URL;
+        form.target = 'responseFrame';
+        form.style.display = 'none';
+
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'payload';
+        input.value = JSON.stringify(payload);
+        form.appendChild(input);
+        document.body.appendChild(form);
+
+        submitButton.textContent = 'MENGIRIM LAPORAN...';
+        form.submit();
+        setTimeout(() => form.remove(), 1500);
+
+        submissionTimeout = setTimeout(() => {
+          if (!activeSubmission) return;
+          activeSubmission = false;
+          submitButton.disabled = false;
+          submitButton.textContent = 'KIRIM LAPORAN STORAGE';
+          showMessage('Belum ada konfirmasi dari server. Periksa Google Sheets sebelum mencoba kirim ulang agar tidak terjadi laporan ganda.', 'error');
+        }, 90000);
+
+      } catch (error) {
+        activeSubmission = false;
+        submitButton.disabled = false;
+        submitButton.textContent = 'KIRIM LAPORAN STORAGE';
+        showMessage(error.message || 'Gagal menyiapkan laporan.', 'error');
+      }
+    }
+
+    window.addEventListener('message', event => {
+      if (!event.data || event.data.type !== 'STORE_REVIEW_RESULT') return;
+      clearTimeout(submissionTimeout);
+
+      const result = event.data.data || {};
+      activeSubmission = false;
+      submitButton.disabled = false;
+      submitButton.textContent = 'KIRIM LAPORAN STORAGE';
+
+      if (result.success) {
+        showMessage(result.message || 'Laporan berhasil disimpan.', 'success');
+      } else {
+        showMessage(result.message || 'Laporan gagal disimpan.', 'error');
+      }
+    });
+
+    function showMessage(message, type) {
+      messageBox.textContent = message;
+      messageBox.className = type;
+    }
+
+    function hideMessage() {
+      messageBox.textContent = '';
+      messageBox.className = '';
+    }
+
+    submitButton.addEventListener('click', submitReport);
+    renderForms();
+  </script>
+</body>
+</html>
 
